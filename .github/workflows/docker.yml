@@ -132,7 +132,7 @@ jobs:
 
       - name: Extract Docker metadata (proxy)
         id: proxy_meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ${{ env.PROXY_IMAGE_NAME }}
           tags: |
@@ -157,7 +157,7 @@ jobs:
 
       - name: Extract Docker metadata (dashboard)
         id: dashboard_meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ${{ env.DASHBOARD_IMAGE_NAME }}
           tags: |
