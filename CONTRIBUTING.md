@@ -16,7 +16,7 @@ First off, thank you for considering contributing to ShadowSchema! It's people l
 
 ### Development Setup
 
-**Contributors** run the Go and Node dev toolchains directly. **End users** should use the pre-built Docker images (`docker compose up`) — see `README.md` (Quick Start and **Choosing stable vs beta**).
+**Contributors** run the Go (1.26.5+) and Node.js (20+) dev toolchains directly. **End users** should use the pre-built Docker images (`docker compose up`) — see `README.md` (Quick Start and **Choosing stable vs beta**).
 
 To get started locally:
 1. Clone the repository.

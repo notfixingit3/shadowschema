@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Changed
+- **Go toolchain alignment:** Aligned `go.mod` (`1.26.5`), `Dockerfile` (`golang:1.26-bookworm`), `README.md`, and `CONTRIBUTING.md` on Go 1.26.5+ (matching the `1.1.3-beta.8` baseline without moving to Go 1.27).
+- **Dependencies:** Updated `github.com/jackc/pgx/v5` (`5.10.0` → `5.13.0`), `modernc.org/sqlite` (`1.52.0` → `1.64.0`), dashboard `vite` (`8.0.16` → `8.4.2`) and `vite-plugin-pwa` (`1.3.0` → `2.0.0`), and script dependencies `playwright` (`1.61.0` → `^1.65.2`, locked `1.66.0`) and `ws` (`8.21.0` → `^8.23.1`, locked `8.23.2`).
+- **Docker & CI:** Updated `nginx` (`1.27-alpine` → `1.29-alpine`) in `Dockerfile.dashboard` and `docker-compose.yml`, and bumped GitHub Actions (`actions/setup-go` v5 → v7, `actions/upload-artifact` v4 → v7, `actions/download-artifact` v4 → v8, `docker/metadata-action` v5 → v6, `docker/setup-buildx-action` v3 → v4).
+
+### Fixed
+- **SDK generation hygiene:** Run `openapi-generator-cli` with `cmd.Dir = tmpDir` in `internal/spec/sdk.go` so `openapitools.json` is not left in the working tree.
+- **Formatting:** Formatted all Go source and test files with `gofmt`.
+
 ## [1.1.3-beta.11] - 2026-07-08
 
 ### Fixed
