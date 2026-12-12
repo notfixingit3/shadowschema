@@ -38,12 +38,12 @@ type EndpointIndexResponse struct {
 }
 
 type sessionReadView struct {
-	Doc        *openapi3.T
-	SessionID  int
-	Name       string
-	Target     string
-	UpdatedAt  time.Time
-	IsActive   bool
+	Doc       *openapi3.T
+	SessionID int
+	Name      string
+	Target    string
+	UpdatedAt time.Time
+	IsActive  bool
 }
 
 var httpMethods = []string{"get", "post", "put", "delete", "patch", "head", "options", "trace"}

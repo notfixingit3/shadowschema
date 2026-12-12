@@ -304,7 +304,7 @@ docker cp shadowschema-proxy:/app/certs/ca.crt ./ca.crt
 
 ## 🛠️ Development from Source
 
-**Contributors** need Go 1.21+ and Node.js 20+ (see `CONTRIBUTING.md`). Local `go run` uses SQLite; Docker uses PostgreSQL.
+**Contributors** need Go 1.26.5+ and Node.js 20+ (see `CONTRIBUTING.md`). Local `go run` uses SQLite; Docker uses PostgreSQL.
 
 ```bash
 # MITM engine (SQLite at ./shadowschema.db when DATABASE_URL is unset)

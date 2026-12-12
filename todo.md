@@ -551,11 +551,11 @@ Include a **combined workflow** snippet in `agent-setup.md`:
 - [x] **Scoped vault per host** — credentials keyed by host; `/vault?host=` + MCP filter
 - [ ] **Cookie jar model** — parse Set-Cookie into named cookies; rebuild Cookie header for replay without dumping full jar into every export
 - [x] **Strip secrets from SDK zip** — `specForSDK` / `sanitizeDocForExport` strips vault + sample payloads
-- [ ] **Dashboard XSS hardening** — use `textContent` / `escapeHtml` for all path/param/summary fields injected into HTML
+- [x] **Dashboard XSS hardening** — use `textContent` / `escapeHtml` for all path/param/summary fields injected into HTML
 
 ### Export API & ops
 
-- [ ] **Multi-arch Docker images** — publish `linux/amd64` + `linux/arm64` (Apple Silicon friction)
+- [x] **Multi-arch Docker images** — publish `linux/amd64` + `linux/arm64` (Apple Silicon friction)
 - [ ] **Compose profile `public-ports`** — keep localhost bind as default; opt-in `0.0.0.0` for lab devices
 - [ ] **Export API rate limits / body caps** — protect `/import-har` and `/generate-sdk` on shared hosts
 - [ ] **Health that doesn’t require token** — optional unauthenticated `/health` when `SHADOWSCHEMA_EXPORT_TOKEN` is set (for orchestrators)
@@ -585,9 +585,9 @@ Include a **combined workflow** snippet in `agent-setup.md`:
 
 ### Dashboard
 
-- [ ] **Modular dashboard** — split `main.js` into modules; add smoke tests for render helpers
+- [x] **Modular dashboard** — split `main.js` into modules; add smoke tests for render helpers
 - [ ] **Request body tab** — first-class UI (already partially in raw panel)
-- [ ] **GraphQL ops panel** — expandable per operation with variables + last response
+- [x] **GraphQL ops panel** — expandable per operation with variables + last response
 - [ ] **Endpoint notes/tags** — operator annotations (`auth`, `admin`, `payments`) stored in session extensions for agents
 - [ ] **Hit counts & last status chips** — volume / reliability signal in sidebar
 - [ ] **HAR drag-and-drop** — full drop zone + progress for large files
@@ -621,7 +621,9 @@ Include a **combined workflow** snippet in `agent-setup.md`:
 
 ### Release & docs
 
-- [ ] **arm64 GHCR builds in CI**
+- [x] **arm64 GHCR builds in CI**
+- [ ] **Dashboard Docker Node base upgrade** — test `Dockerfile.dashboard` builder bump from `node:20-alpine` to a supported LTS/newer Node image once verified with Docker build
+- [ ] **Go 1.27 migration** — evaluate moving from Go 1.26.5 (`golang:1.26-bookworm`) to Go 1.27 when ready
 - [ ] **Version surface area** — single source of truth for app/MCP versions (today CHANGELOG + mcp/package.json)
 - [ ] **Threat model doc** — MITM CA, vault, export API, agent access (one page for security reviews)
 - [ ] **“First capture” tutorial video/GIF** — HAR path vs live MITM path

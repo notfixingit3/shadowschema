@@ -101,7 +101,7 @@ func TestProxyInterceptsTargetJSON(t *testing.T) {
 
 	targetHost := hostFromURL(backend.URL)
 	sm := spec.NewSpecManager(targetHost)
-	
+
 	proxyAddr, cleanup := startTestProxy(t, sm)
 	defer cleanup()
 
@@ -126,7 +126,7 @@ func TestProxyCapturesVaultCredential(t *testing.T) {
 
 	targetHost := hostFromURL(backend.URL)
 	sm := spec.NewSpecManager(targetHost)
-	
+
 	proxyAddr, cleanup := startTestProxy(t, sm)
 	defer cleanup()
 
@@ -182,7 +182,7 @@ func TestProxyRegistersWebSocketUpgrade(t *testing.T) {
 
 	targetHost := hostFromURL(backend.URL)
 	sm := spec.NewSpecManager(targetHost)
-	
+
 	proxyAddr, cleanup := startTestProxy(t, sm)
 	defer cleanup()
 
@@ -228,7 +228,7 @@ func TestProxyRecordsDiscoveredNonTargetHost(t *testing.T) {
 
 	targetHost := hostFromURL(backend.URL)
 	sm := spec.NewSpecManager("not-" + targetHost)
-	
+
 	proxyAddr, cleanup := startTestProxy(t, sm)
 	defer cleanup()
 

@@ -11,12 +11,12 @@ import (
 )
 
 const (
-	maxPayloadSamples     = 5
-	requiredMinHits       = 3
-	paramStatsExt         = "x-param-stats"
-	hitCountExt           = "x-hit-count"
-	statusHistogramExt    = "x-status-histogram"
-	payloadSamplesExt     = "x-payload-samples"
+	maxPayloadSamples  = 5
+	requiredMinHits    = 3
+	paramStatsExt      = "x-param-stats"
+	hitCountExt        = "x-hit-count"
+	statusHistogramExt = "x-status-histogram"
+	payloadSamplesExt  = "x-payload-samples"
 )
 
 var (
@@ -106,7 +106,7 @@ func recordObservationStats(
 
 func appendPayloadSample(operation *openapi3.Operation, statusCode int, responseBody, requestBody []byte) {
 	sample := map[string]interface{}{
-		"status":     statusCode,
+		"status":      statusCode,
 		"captured_at": time.Now().UTC().Format(time.RFC3339),
 	}
 	if len(responseBody) > 0 {

@@ -27,17 +27,17 @@ type harEntry struct {
 }
 
 type harRequest struct {
-	Method      string          `json:"method"`
-	URL         string          `json:"url"`
-	Headers     []harNameValue  `json:"headers"`
-	QueryString []harNameValue  `json:"queryString"`
-	PostData    *harPostData    `json:"postData"`
+	Method      string         `json:"method"`
+	URL         string         `json:"url"`
+	Headers     []harNameValue `json:"headers"`
+	QueryString []harNameValue `json:"queryString"`
+	PostData    *harPostData   `json:"postData"`
 }
 
 type harResponse struct {
-	Status  int         `json:"status"`
+	Status  int            `json:"status"`
 	Headers []harNameValue `json:"headers"`
-	Content harContent  `json:"content"`
+	Content harContent     `json:"content"`
 }
 
 type harNameValue struct {
