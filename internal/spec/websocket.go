@@ -55,12 +55,12 @@ func (s *SpecManager) AddWebSocketFrame(path, direction string, opcode byte, pay
 
 func buildWebSocketFrameRecord(direction string, opcode byte, payload []byte, fragments int) map[string]interface{} {
 	record := map[string]interface{}{
-		"direction":    direction,
-		"opcode":       int(opcode),
-		"opcode_name":  opcodeName(opcode),
-		"captured_at":  time.Now().UTC().Format(time.RFC3339),
-		"fragments":    fragments,
-		"fragmented":   fragments > 1,
+		"direction":   direction,
+		"opcode":      int(opcode),
+		"opcode_name": opcodeName(opcode),
+		"captured_at": time.Now().UTC().Format(time.RFC3339),
+		"fragments":   fragments,
+		"fragmented":  fragments > 1,
 	}
 
 	switch opcode {

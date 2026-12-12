@@ -13,14 +13,14 @@ import (
 
 // SessionDiffResult compares two session OpenAPI maps for agent-friendly recon.
 type SessionDiffResult struct {
-	FromSessionID int                 `json:"from_session_id"`
-	ToSessionID   int                 `json:"to_session_id"`
-	FromName      string              `json:"from_name,omitempty"`
-	ToName        string              `json:"to_name,omitempty"`
-	AddedPaths    []string            `json:"added_paths"`
-	RemovedPaths  []string            `json:"removed_paths"`
-	ChangedPaths  []PathChange        `json:"changed_paths"`
-	Summary       SessionDiffSummary  `json:"summary"`
+	FromSessionID int                `json:"from_session_id"`
+	ToSessionID   int                `json:"to_session_id"`
+	FromName      string             `json:"from_name,omitempty"`
+	ToName        string             `json:"to_name,omitempty"`
+	AddedPaths    []string           `json:"added_paths"`
+	RemovedPaths  []string           `json:"removed_paths"`
+	ChangedPaths  []PathChange       `json:"changed_paths"`
+	Summary       SessionDiffSummary `json:"summary"`
 }
 
 type PathChange struct {
@@ -32,9 +32,9 @@ type PathChange struct {
 }
 
 type SessionDiffSummary struct {
-	AddedPathCount   int `json:"added_path_count"`
-	RemovedPathCount int `json:"removed_path_count"`
-	ChangedPathCount int `json:"changed_path_count"`
+	AddedPathCount    int `json:"added_path_count"`
+	RemovedPathCount  int `json:"removed_path_count"`
+	ChangedPathCount  int `json:"changed_path_count"`
 	FromEndpointCount int `json:"from_endpoint_count"`
 	ToEndpointCount   int `json:"to_endpoint_count"`
 }

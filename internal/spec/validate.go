@@ -11,14 +11,14 @@ import (
 
 // SpecValidationResult is an agent-friendly OpenAPI health report.
 type SpecValidationResult struct {
-	Valid      bool                `json:"valid"`
-	SessionID  int                 `json:"session_id"`
-	CheckedAt  string              `json:"checked_at"`
-	PathCount  int                 `json:"path_count"`
-	OpCount    int                 `json:"operation_count"`
-	Errors     []ValidationIssue   `json:"errors"`
-	Warnings   []ValidationIssue   `json:"warnings"`
-	Summary    string              `json:"summary"`
+	Valid     bool              `json:"valid"`
+	SessionID int               `json:"session_id"`
+	CheckedAt string            `json:"checked_at"`
+	PathCount int               `json:"path_count"`
+	OpCount   int               `json:"operation_count"`
+	Errors    []ValidationIssue `json:"errors"`
+	Warnings  []ValidationIssue `json:"warnings"`
+	Summary   string            `json:"summary"`
 }
 
 type ValidationIssue struct {

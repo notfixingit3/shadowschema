@@ -524,4 +524,3 @@ func TestGenerateSDKEndpointReturnsZip(t *testing.T) {
 		t.Fatalf("expected generated SDK files in zip")
 	}
 }
-

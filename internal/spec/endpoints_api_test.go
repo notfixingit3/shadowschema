@@ -160,4 +160,3 @@ func TestExportMapSupportsPathPrefixAndSessionID(t *testing.T) {
 		t.Fatalf("expected empty second session, got %d", health.EndpointCount)
 	}
 }
-

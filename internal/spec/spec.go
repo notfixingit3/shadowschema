@@ -39,8 +39,8 @@ type SpecManager struct {
 }
 
 type SessionMeta struct {
-	ID        int       `json:"id"`
-	Name      string    `json:"name"`
+	ID          int       `json:"id"`
+	Name        string    `json:"name"`
 	Target      string    `json:"target"`
 	IgnoreRules string    `json:"ignore_rules"`
 	UpdatedAt   time.Time `json:"updated_at"`
@@ -654,9 +654,9 @@ func (s *SpecManager) mountExportRoutes(mux *http.ServeMux) {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusOK)
 			_ = json.NewEncoder(w).Encode(map[string]interface{}{
-				"ok":   true,
-				"id":   newID,
-				"name": reqData.Name,
+				"ok":     true,
+				"id":     newID,
+				"name":   reqData.Name,
 				"target": reqData.Target,
 			})
 			return

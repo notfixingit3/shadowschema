@@ -26,11 +26,11 @@ type parsedMessage struct {
 
 // FrameTap wraps a post-101 io.ReadWriter and observes RFC 6455 frames in transit.
 type FrameTap struct {
-	inner        io.ReadWriter
-	onFrame      FrameHandler
-	readRemain   []byte
-	writeRemain  []byte
-	readAssembly messageAssembler
+	inner         io.ReadWriter
+	onFrame       FrameHandler
+	readRemain    []byte
+	writeRemain   []byte
+	readAssembly  messageAssembler
 	writeAssembly messageAssembler
 }
 
