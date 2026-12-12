@@ -1,118 +1,90 @@
 package proxy
 
 import (
-	"crypto/rand"
-	"crypto/rsa"
-	"crypto/tls"
-	"crypto/x509"
-	"crypto/x509/pkix"
-	"encoding/pem"
-	"errors"
 	"fmt"
-	"math/big"
+	"io"
 	"os"
 	"path/filepath"
-	"time"
+	"strings"
 
-	"github.com/elazarl/goproxy"
+	"github.com/lqqyt2423/go-mitmproxy/cert"
 )
 
-// InitCA checks for an existing CA in certDir, generates one if missing, and configures goproxy to use it.
+// InitCA checks for existing CA files, migrates old ca.crt/ca.key if present,
+// and ensures the cert directory and CA files are initialized using go-mitmproxy/cert.
+//
+// certDir is cleaned and all cert reads/writes are scoped under that directory
+// via os.Root to prevent path traversal.
 func InitCA(certDir string) error {
-	certPath := filepath.Join(certDir, "ca.crt")
-	keyPath := filepath.Join(certDir, "ca.key")
+	certDir = filepath.Clean(strings.TrimSpace(certDir))
+	if certDir == "" || certDir == "." {
+		certDir = "certs"
+	}
 
 	if err := os.MkdirAll(certDir, 0750); err != nil {
 		return err
 	}
 
-	if _, err := os.Stat(certPath); errors.Is(err, os.ErrNotExist) {
-		fmt.Println("[INFO] Generating new CA certificate and key...")
-		if err := generateCA(certPath, keyPath); err != nil {
-			return err
+	root, err := os.OpenRoot(certDir)
+	if err != nil {
+		return fmt.Errorf("open cert root: %w", err)
+	}
+	defer root.Close()
+
+	const (
+		caCertName = "mitmproxy-ca-cert.pem"
+		caKeyName  = "mitmproxy-ca.pem"
+		caCerName  = "mitmproxy-ca-cert.cer"
+		oldCert    = "ca.crt"
+		oldKey     = "ca.key"
+	)
+
+	// Migrate old ca.crt and ca.key if they exist and new CA files do not.
+	if !rootExists(root, caCertName) || !rootExists(root, caKeyName) {
+		if rootExists(root, oldCert) && rootExists(root, oldKey) {
+			certBytes, err := rootReadFile(root, oldCert)
+			if err == nil {
+				keyBytes, err := rootReadFile(root, oldKey)
+				if err == nil {
+					_ = rootWriteFile(root, caCertName, certBytes, 0600)
+					_ = rootWriteFile(root, caCerName, certBytes, 0600)
+
+					// Combine private key and certificate into mitmproxy-ca.pem
+					combined := append(keyBytes, '\n')
+					combined = append(combined, certBytes...)
+					_ = rootWriteFile(root, caKeyName, combined, 0600)
+
+					fmt.Println("[INFO] Successfully migrated old CA to go-mitmproxy format")
+				}
+			}
 		}
 	}
-	// #nosec G304
-	certBytes, err := os.ReadFile(certPath)
-	if err != nil {
-		return err
-	}
 
-	// #nosec G304
-	keyBytes, err := os.ReadFile(keyPath)
-	if err != nil {
-		return err
-	}
-
-	ca, err := tls.X509KeyPair(certBytes, keyBytes)
-	if err != nil {
-		return err
-	}
-	if ca.Leaf, err = x509.ParseCertificate(ca.Certificate[0]); err != nil {
-		return err
-	}
-
-	goproxy.GoproxyCa = ca
-	goproxy.OkConnect = &goproxy.ConnectAction{Action: goproxy.ConnectAccept, TLSConfig: goproxy.TLSConfigFromCA(&ca)}
-	goproxy.MitmConnect = &goproxy.ConnectAction{Action: goproxy.ConnectMitm, TLSConfig: goproxy.TLSConfigFromCA(&ca)}
-	goproxy.HTTPMitmConnect = &goproxy.ConnectAction{Action: goproxy.ConnectHTTPMitm, TLSConfig: goproxy.TLSConfigFromCA(&ca)}
-	goproxy.RejectConnect = &goproxy.ConnectAction{Action: goproxy.ConnectReject, TLSConfig: goproxy.TLSConfigFromCA(&ca)}
-
-	fmt.Printf("[INFO] Loaded CA from %s\n", certDir)
-	return nil
+	// Let go-mitmproxy load or generate the CA certificates (path is cleaned/owned).
+	_, err = cert.NewSelfSignCA(certDir)
+	return err
 }
 
-func generateCA(certPath, keyPath string) error {
-	priv, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		return err
-	}
+func rootExists(root *os.Root, name string) bool {
+	_, err := root.Stat(name)
+	return err == nil
+}
 
-	serialNumberLimit := new(big.Int).Lsh(big.NewInt(1), 128)
-	serialNumber, err := rand.Int(rand.Reader, serialNumberLimit)
+func rootReadFile(root *os.Root, name string) ([]byte, error) {
+	f, err := root.Open(name)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	defer f.Close()
+	return io.ReadAll(f)
+}
 
-	template := x509.Certificate{
-		SerialNumber: serialNumber,
-		Subject: pkix.Name{
-			Organization: []string{"ShadowSchema MITM Proxy"},
-			CommonName:   "ShadowSchema CA",
-		},
-		NotBefore:             time.Now().Add(-24 * time.Hour),
-		NotAfter:              time.Now().Add(10 * 365 * 24 * time.Hour),
-		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
-		BasicConstraintsValid: true,
-		IsCA:                  true,
-	}
-
-	certDER, err := x509.CreateCertificate(rand.Reader, &template, &template, &priv.PublicKey, priv)
+func rootWriteFile(root *os.Root, name string, data []byte, perm os.FileMode) error {
+	f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, perm)
 	if err != nil {
 		return err
 	}
-	// #nosec G304
-	certOut, err := os.Create(certPath)
-	if err != nil {
-		return err
-	}
-	defer certOut.Close()
-	if err := pem.Encode(certOut, &pem.Block{Type: "CERTIFICATE", Bytes: certDER}); err != nil {
-		return err
-	}
-	// #nosec G304
-	keyOut, err := os.Create(keyPath)
-	if err != nil {
-		return err
-	}
-	defer keyOut.Close()
-	privBytes, err := x509.MarshalPKCS8PrivateKey(priv)
-	if err != nil {
-		return err
-	}
-	if err := pem.Encode(keyOut, &pem.Block{Type: "PRIVATE KEY", Bytes: privBytes}); err != nil {
-		return err
-	}
-
-	return nil
+	defer f.Close()
+	_, err = f.Write(data)
+	return err
 }

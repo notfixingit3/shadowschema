@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "shadowschema": {
+      "command": "node",
+      "args": ["/path/to/shadowschema/mcp/dist/index.js"],
+      "env": {
+        "SHADOWSCHEMA_EXPORT_URL": "http://localhost:38081"
+      }
+    }
+  }
+}

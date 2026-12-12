@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -42,6 +41,55 @@ func TestIsPortAvailable(t *testing.T) {
 	}
 }
 
+func startTestProxy(t *testing.T, sm *spec.SpecManager) (string, func()) {
+	t.Helper()
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("failed to find free port: %v", err)
+	}
+	addr := ln.Addr().String()
+	_ = ln.Close()
+
+	p, err := newProxyServer(sm, addr)
+	if err != nil {
+		t.Fatalf("failed to create newProxyServer: %v", err)
+	}
+
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- p.Start()
+	}()
+
+	// Wait until the proxy accepts TCP connections (or fails to start).
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		select {
+		case err := <-errCh:
+			if err != nil {
+				t.Fatalf("proxy Start failed: %v", err)
+			}
+			t.Fatalf("proxy Start returned before accepting connections")
+		default:
+		}
+		conn, dialErr := net.DialTimeout("tcp", addr, 50*time.Millisecond)
+		if dialErr == nil {
+			_ = conn.Close()
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("proxy did not accept connections on %s: %v", addr, dialErr)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	cleanup := func() {
+		_ = p.Close()
+	}
+
+	return addr, cleanup
+}
+
 func TestProxyInterceptsTargetJSON(t *testing.T) {
 	setupProxyTest(t)
 
@@ -53,10 +101,11 @@ func TestProxyInterceptsTargetJSON(t *testing.T) {
 
 	targetHost := hostFromURL(backend.URL)
 	sm := spec.NewSpecManager(targetHost)
-	proxyServer := httptest.NewServer(newProxyServer(sm))
-	defer proxyServer.Close()
+	
+	proxyAddr, cleanup := startTestProxy(t, sm)
+	defer cleanup()
 
-	client := proxiedClient(proxyServer.URL)
+	client := proxiedClient("http://" + proxyAddr)
 	resp, err := client.Get(backend.URL + "/api/hello")
 	if err != nil {
 		t.Fatalf("proxied request failed: %v", err)
@@ -77,8 +126,9 @@ func TestProxyCapturesVaultCredential(t *testing.T) {
 
 	targetHost := hostFromURL(backend.URL)
 	sm := spec.NewSpecManager(targetHost)
-	proxyServer := httptest.NewServer(newProxyServer(sm))
-	defer proxyServer.Close()
+	
+	proxyAddr, cleanup := startTestProxy(t, sm)
+	defer cleanup()
 
 	req, err := http.NewRequest(http.MethodGet, backend.URL+"/api/secure", nil)
 	if err != nil {
@@ -86,7 +136,7 @@ func TestProxyCapturesVaultCredential(t *testing.T) {
 	}
 	req.Header.Set("Authorization", token)
 
-	client := proxiedClient(proxyServer.URL)
+	client := proxiedClient("http://" + proxyAddr)
 	resp, err := client.Do(req)
 	if err != nil {
 		t.Fatalf("proxied request failed: %v", err)
@@ -96,7 +146,7 @@ func TestProxyCapturesVaultCredential(t *testing.T) {
 	exportServer := httptest.NewServer(sm.ExportHandler())
 	defer exportServer.Close()
 
-	vaultResp, err := http.Get(exportServer.URL + "/vault")
+	vaultResp, err := http.Get(exportServer.URL + "/vault?include_values=1")
 	if err != nil {
 		t.Fatalf("vault request failed: %v", err)
 	}
@@ -132,8 +182,9 @@ func TestProxyRegistersWebSocketUpgrade(t *testing.T) {
 
 	targetHost := hostFromURL(backend.URL)
 	sm := spec.NewSpecManager(targetHost)
-	proxyServer := httptest.NewServer(newProxyServer(sm))
-	defer proxyServer.Close()
+	
+	proxyAddr, cleanup := startTestProxy(t, sm)
+	defer cleanup()
 
 	req, err := http.NewRequest(http.MethodGet, backend.URL+"/ws/live", nil)
 	if err != nil {
@@ -143,7 +194,7 @@ func TestProxyRegistersWebSocketUpgrade(t *testing.T) {
 	req.Header.Set("Upgrade", "websocket")
 	req.Header.Set("Sec-WebSocket-Version", "13")
 
-	client := proxiedClient(proxyServer.URL)
+	client := proxiedClient("http://" + proxyAddr)
 	resp, err := client.Do(req)
 	if err != nil {
 		t.Fatalf("proxied websocket upgrade request failed: %v", err)
@@ -177,10 +228,11 @@ func TestProxyRecordsDiscoveredNonTargetHost(t *testing.T) {
 
 	targetHost := hostFromURL(backend.URL)
 	sm := spec.NewSpecManager("not-" + targetHost)
-	proxyServer := httptest.NewServer(newProxyServer(sm))
-	defer proxyServer.Close()
+	
+	proxyAddr, cleanup := startTestProxy(t, sm)
+	defer cleanup()
 
-	client := proxiedTLSClient(proxyServer.URL)
+	client := proxiedTLSClient("http://" + proxyAddr)
 	resp, err := client.Get(backend.URL + "/api/other")
 	if err != nil {
 		t.Fatalf("proxied request failed: %v", err)
@@ -218,16 +270,14 @@ func setupProxyTest(t *testing.T) {
 	t.Helper()
 
 	dir := t.TempDir()
-	if err := os.Chdir(dir); err != nil {
-		t.Fatalf("failed to chdir to temp dir: %v", err)
-	}
-
+	certDir := filepath.Join(dir, "certs")
+	t.Setenv("SHADOWSCHEMA_DB_PATH", filepath.Join(dir, "shadowschema.db"))
+	t.Setenv("SHADOWSCHEMA_CERT_DIR", certDir)
 	t.Setenv("HTTP_PROXY", "")
 	t.Setenv("HTTPS_PROXY", "")
 	t.Setenv("ALL_PROXY", "")
 	t.Setenv("NO_PROXY", "")
 
-	certDir := filepath.Join(dir, "certs")
 	if err := proxy.InitCA(certDir); err != nil {
 		t.Fatalf("InitCA failed: %v", err)
 	}

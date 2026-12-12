@@ -2,7 +2,128 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [1.1.3-beta.11] - 2026-07-08
+
+### Fixed
+- **CI gosec:** Scope CA cert I/O under `os.Root`, clamp WebSocket opcode cast, document bounded HAR multipart parse (build workflow green again).
+- **CI multi-arch Docker:** Build dashboard on `$BUILDPLATFORM` so Vite/lightningcss does not need arm64-musl optional deps under QEMU; cross-compile proxy with `TARGETOS`/`TARGETARCH`.
+- **CI proxy tests:** Use `SHADOWSCHEMA_CERT_DIR` for mitmproxy CA path and wait for the proxy to accept connections before dialing.
+- **Workflows:** `setup-go` reads version from `go.mod` instead of hardcoding 1.22.
+
+## [1.1.3-beta.10] - 2026-07-08
+
+### Added
+- **Multi-arch Docker images:** CI publishes `linux/amd64` + `linux/arm64` for proxy and dashboard (QEMU + Buildx).
+- **Host-scoped Auth Vault:** Credentials stored per request host; `/vault?host=` and MCP `host` filter; parent-target filters include subdomain tokens; replay prefers host-specific then global.
+- **Dashboard GraphQL panel:** Expandable operations tab with variables + last response.
+- **Dashboard modules:** Split helpers into `dashboard/modules/` (`highlight`, `graphql`, `websocket`, `vault`).
+- **Vault redaction modes:** `/vault` redacts token values by default; `?include_values=1` for secrets. MCP defaults to redacted.
+- **Secret-safe SDK generation:** Strips vault payloads, last samples, WS frames, and GraphQL op payloads before OpenAPI Generator.
+- **Multi-sample observation:** `x-hit-count`, `x-status-histogram`, `x-payload-samples` (last 5), `x-param-stats`.
+- **Required / typed params:** Query params infer integer/bool/uuid; `required` after consistent observation (≥3 hits).
+- **Session diff:** `GET|POST /sessions/diff` and MCP `shadowschema_session_diff`.
+- **OpenAPI validate:** `GET|POST /validate-spec` and MCP `shadowschema_validate_spec`.
+- **HAR import:** `POST /import-har`, dashboard **📥 HAR**, MCP `shadowschema_import_har`.
+- **GraphQL operation index:** `x-graphql`, `x-graphql-operations`, `x-graphql-operation-names`.
+- **Explore 2.0 (MCP):** `networkidle`, seed URLs, click selectors, allow_hosts.
+- **Request body capture:** `x-last-request-body` + requestBody schema; replay uses request bodies only.
+- **Real status codes:** Including empty `204` and 4xx/5xx with bodies.
+- **Richer path templating:** ULID, ObjectId, undashed UUID, snowflake, hashes, base64url tokens; OpenAPI path params + `servers`.
+
+### Fixed
+- **Unique path param names:** `/users/1/posts/2` → `/users/{id}/posts/{id2}` (no duplicate `{id}`).
+- **Vault host filter:** Parent targets (e.g. `example.com`) resolve credentials captured on subdomains (`api.example.com`).
+- **Session switch/create data loss:** Flush in-memory spec to DB before creating or switching sessions.
+- **Vault write failures:** Logged at warn level instead of silently ignored.
+- **Export API auth:** Tokens accepted only via `Authorization: Bearer` or `X-ShadowSchema-Token` (query-string tokens rejected).
+- **Dashboard XSS hardening:** Endpoint paths, params, and discovered domains use `textContent` instead of unescaped `innerHTML`.
+
+### Changed
+- **Default export omits secrets:** Security schemes without token values; use `?include_secrets=1` or `/vault`.
+- **Host matching:** Exact host / subdomain rules (no substring false positives).
+- **Session APIs:** Proper 4xx/5xx on create/switch/delete failures.
+- **CORS:** Restricted allowlist (not `*`); compose binds MITM/export to `127.0.0.1`.
+- **MCP:** Version `0.4.1` — 20 tools.
+- **Compose:** MITM (`38080`) and export (`38081`) bound to localhost only.
+
+## [1.1.3-beta.9] - 2026-07-08
+
+### Added
+- **HAR import:** `POST /import-har` accepts HAR 1.2 JSON (raw or multipart). Maps matching entries into the active session (schemas, vault, path dedupe). Dashboard **📥 HAR** button and MCP `shadowschema_import_har`.
+- **GraphQL operation index:** GraphQL POSTs get `x-graphql`, `x-graphql-operations`, and `x-graphql-operation-names` (operationName, type, fields, variables, last response).
+- **Explore 2.0 (MCP):** `networkidle` default wait, `seed_urls`, `click_selectors`, `same_origin_only`, `allow_hosts`, SPA frame navigation hooks, click counters.
+- **Request body capture:** Intercepted request bodies stored as `x-last-request-body` with inferred `requestBody` schemas; replay scripts use request bodies only.
+- **Real status codes:** Endpoints keyed by observed HTTP status (including empty `204`); 4xx/5xx with bodies mapped for error schemas.
+- **Richer path templating:** ULID, Mongo ObjectId, undashed UUID, snowflake IDs, SHA hashes, and high-entropy base64url tokens; path parameters declared on OpenAPI operations.
+- **OpenAPI `servers`:** Specs include `https://` base URL from the primary session target.
+- **Export auth/CORS:** Optional `SHADOWSCHEMA_EXPORT_TOKEN`; restricted CORS origins (not `*`); compose binds `:38080`/`:38081` to `127.0.0.1`.
+- **Auth vault coverage:** Cookie, Set-Cookie, CSRF/session headers (`X-Access-Token`, `X-CSRF-Token`, etc.).
+- **Schema merge improvements:** Array item merging, nullable fields, `oneOf` on type conflicts, string `format` hints (uuid, date-time, email, uri).
+
+### Changed
+- **Default export omits secrets:** `/export-map` no longer embeds `x-shadowschema-vault` token values; use `?include_secrets=1` or `/vault`. Security schemes are still emitted.
+- **Host matching:** Target domains use exact host / subdomain rules (no substring matching).
+- **Session APIs:** Create/switch/delete return proper 4xx/5xx on failure instead of silent 200.
+- **MCP:** Version `0.3.1` → tools expanded through later betas.
+
+## [1.1.3-beta.8] - 2026-07-08
+
+### Changed
+- **Proxy Engine**: Migrated the core proxy engine from `elazarl/goproxy` to `go-mitmproxy`, bringing native support for HTTP/2 multiplexing and WebSocket frame interception.
+- **CA Management**: Added automated migration logic to convert legacy `ca.crt` / `ca.key` files to the new `mitmproxy-ca-cert.pem` / `mitmproxy-ca.pem` names on startup, preserving trusted browser/OS certificate stores.
+- **Go Standard Library**: Upgraded the project to compile with Go 1.26.5, resolving standard library vulnerabilities (GO-2026-5856, GO-2026-4970).
+
+## [1.1.3-beta.7] - 2026-06-26
+
+### Added
+- **MCP docs:** Antigravity setup guide and `mcp/examples/antigravity-mcp.json` template.
+- **MCP docs:** `SHADOWSCHEMA_AUTO_UPDATE` and remote-host URL guidance in agent setup docs.
+
+### Fixed
+- **MCP auto-update:** Skip quietly when the current git branch has no upstream (e.g. local-only `dev`) instead of logging `git rev-parse @{u}` failures.
+- **MCP startup:** Document and recommend `node dist/index.js` instead of `npm start` as the MCP command — npm lifecycle banners on stdout break the stdio handshake and leave agents stuck on "initializing".
+
+### Changed
+- **MCP examples:** `dev-from-repo.json` and agent setup instructions now use `node dist/index.js` for all coding-agent MCP configs.
+
+## [1.1.3-beta.6] - 2026-06-25
+
+### Added
+- **MCP Server**: Added background git auto-update and auto-compile capability, ensuring local workspace changes are automatically fetched, checked, and compiled without manual rebuilds. Enabled by default; can be disabled by setting `SHADOWSCHEMA_AUTO_UPDATE=false`.
+
+## [1.1.3-beta.5] - 2026-06-24
+
+### Fixed
+- **Nginx Config**: Exposed missing API routes (`/health`, `/endpoints`, and `/export-replay`) to the proxy service block in `default.conf` to avoid fallback routing to the dashboard's HTML.
+- **Node/ESM/Java**: Installed `default-jre-headless` and upgraded Node.js to `v20.x` in the Dockerfile to support OpenAPI SDK generation without Java missing or ESM dependency resolution errors.
+
+## [1.1.3-beta.4] - 2026-06-24
+
+### Fixed
+- **Proxy/Tests**: Resolved `SQLITE_READONLY` race conditions during concurrent test runs by eliminating global process directory changes (`os.Chdir`), setting isolated SQLite test database paths, and introducing connection pooling serialization/PRAGMA busy timeouts.
+- **Crawler**: Added the `--ignore-certificate-errors` Chromium launch argument to the Playwright crawler, enabling it to successfully bypass SSL validation in local proxy environments.
+
+## [1.1.3-beta.3] - 2026-06-24
+
+### Added
+- **MCP server (`mcp/`):** Model Context Protocol adapter for coding agents — tools wrapping the export API for live API recon, endpoint polling, spec diff, Playwright crawl, and Python replay export.
+- **Export API:** `GET /health`, `GET /endpoints`, `GET /endpoints/{path...}`, `GET/POST /export-replay`.
+- **Docker:** Optional `mcp` sidecar service (`docker compose --profile mcp`).
+- **Docs:** `mcp/docs/agent-setup.md`, `mcp/docs/recipes.md`, `todo.md`.
+
+## [1.1.3-beta.2] - 2026-06-21
+
+### Fixed
+- **Proxy:** Shadow domain persistence no longer holds the global spec lock during database writes.
+
+## [1.1.3-beta.1] - 2026-06-21
+
+### Fixed
+- **Shadow Domains:** Discovered domains are persisted per session and survive restarts and session switches.
+
+## [1.1.3-beta.0] - 2026-06-17
+
+Development branch opened for v1.1.3 on `dev`.
 
 ## [1.1.2] - 2026-06-17
 

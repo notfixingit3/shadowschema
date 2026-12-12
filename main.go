@@ -1,10 +1,8 @@
 package main
 
 import (
-	"bytes"
 	"flag"
 	"fmt"
-	"io"
 	"log"
 	"net"
 	"net/http"
@@ -12,9 +10,8 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
-	"time"
 
-	"github.com/elazarl/goproxy"
+	mitmproxy "github.com/lqqyt2423/go-mitmproxy/proxy"
 
 	"shadowschema/internal/proxy"
 	"shadowschema/internal/router"
@@ -25,8 +22,23 @@ import (
 var (
 	targetDomain = flag.String("target", "example.com", "Target domain to intercept and map")
 	port         = flag.String("port", ":38080", "Port to run the MITM proxy on")
-	exportPort   = flag.String("export-port", ":38081", "Port to run the export server on")
+	exportPort   = flag.String("export-port", "", "Port/addr for export server (default :38081 or SHADOWSCHEMA_EXPORT_ADDR)")
 )
+
+// Common auth-related request headers captured into the Auth Vault.
+var vaultAuthHeaders = []string{
+	"Authorization",
+	"X-Api-Key",
+	"X-Auth-Token",
+	"Session-Token",
+	"X-Access-Token",
+	"X-CSRF-Token",
+	"X-XSRF-Token",
+	"Api-Key",
+	"X-Api-Token",
+	"X-Session-Token",
+	"X-Token",
+}
 
 func isPortAvailable(port string) bool {
 	ln, err := net.Listen("tcp", port)
@@ -37,90 +49,187 @@ func isPortAvailable(port string) bool {
 	return true
 }
 
-func newProxyServer(specManager *spec.SpecManager) *goproxy.ProxyHttpServer {
-	p := goproxy.NewProxyHttpServer()
-	p.Verbose = false
+func requestHost(f *mitmproxy.Flow) string {
+	if f == nil || f.Request == nil {
+		return ""
+	}
+	host := f.Request.URL.Host
+	if host == "" {
+		host = f.Request.Header.Get("Host")
+	}
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		return h
+	}
+	return host
+}
 
-	p.OnRequest().HandleConnectFunc(func(host string, ctx *goproxy.ProxyCtx) (*goproxy.ConnectAction, string) {
-		if specManager.IsTarget(host) {
-			return goproxy.MitmConnect, host
+type ShadowSchemaAddon struct {
+	mitmproxy.BaseAddon
+	specManager *spec.SpecManager
+}
+
+// Request intercepts incoming requests
+func (a *ShadowSchemaAddon) Request(f *mitmproxy.Flow) {
+	if f.Request == nil {
+		return
+	}
+
+	// Delete Accept-Encoding to prevent compressed bodies from target server
+	f.Request.Header.Del("Accept-Encoding")
+
+	host := requestHost(f)
+	// Save credentials if present (scoped to request host)
+	for _, h := range vaultAuthHeaders {
+		if val := f.Request.Header.Get(h); val != "" {
+			a.specManager.SaveVaultCredential(h, val, host)
 		}
-		specManager.AddDiscoveredDomain(host)
-		return goproxy.OkConnect, host
+	}
+	if cookie := f.Request.Header.Get("Cookie"); cookie != "" {
+		a.specManager.SaveVaultCredential("Cookie", cookie, host)
+	}
+
+	if strings.ToLower(f.Request.Header.Get("Upgrade")) == "websocket" {
+		dedupedPath := router.DeduplicatePath(f.Request.URL.Path)
+		a.specManager.AddWebSocket(f.Request.Raw(), dedupedPath)
+		fmt.Printf("[WS]   %-6s %s -> %s\n", f.Request.Method, f.Request.URL.Path, dedupedPath)
+		return
+	}
+
+	// Log HTTP request
+	fmt.Printf("[REQ]  %-6s %s\n", f.Request.Method, f.Request.URL.Path)
+}
+
+// Response intercepts responses
+func (a *ShadowSchemaAddon) Response(f *mitmproxy.Flow) {
+	if f.Response == nil || f.Request == nil {
+		return
+	}
+
+	host := requestHost(f)
+	// Capture Set-Cookie from responses into the vault (auth establishment).
+	for _, c := range f.Response.Header.Values("Set-Cookie") {
+		if c != "" {
+			a.specManager.SaveVaultCredential("Set-Cookie", c, host)
+		}
+	}
+
+	// Decode body if it is compressed
+	bodyBytes, err := f.Response.DecodedBody()
+	if err != nil {
+		bodyBytes = f.Response.Body
+	}
+
+	reqBody := f.Request.Body
+	if decoded, err := f.Request.DecodedBody(); err == nil && decoded != nil {
+		reqBody = decoded
+	}
+
+	dedupedPath := router.DeduplicatePath(f.Request.URL.Path)
+	fmt.Printf("[RESP] %-6d %s -> %s\n", f.Response.StatusCode, f.Request.URL.Path, dedupedPath)
+
+	code := f.Response.StatusCode
+	// Map successful responses (including empty 204) and error responses with bodies.
+	// Skip informational (1xx) and redirects (3xx) to reduce noise.
+	switch {
+	case code >= 200 && code < 300:
+		a.specManager.AddEndpoint(f.Request.Raw(), dedupedPath, code, bodyBytes, reqBody)
+	case code >= 400 && code < 600 && len(bodyBytes) > 0:
+		a.specManager.AddEndpoint(f.Request.Raw(), dedupedPath, code, bodyBytes, reqBody)
+	}
+}
+
+// WebSocketStart hook
+func (a *ShadowSchemaAddon) WebSocketStart(f *mitmproxy.Flow) {
+	dedupedPath := router.DeduplicatePath(f.Request.URL.Path)
+	a.specManager.AddWebSocket(f.Request.Raw(), dedupedPath)
+	fmt.Printf("[WS]   %-6s %s -> %s\n", f.Request.Method, f.Request.URL.Path, dedupedPath)
+}
+
+// WebSocketMessage hook
+func (a *ShadowSchemaAddon) WebSocketMessage(f *mitmproxy.Flow) {
+	if f.WebScoket == nil || len(f.WebScoket.Messages) == 0 {
+		return
+	}
+	msg := f.WebScoket.Messages[len(f.WebScoket.Messages)-1]
+
+	dedupedPath := router.DeduplicatePath(f.Request.URL.Path)
+	direction := "out"
+	if msg.FromClient {
+		direction = "in"
+	}
+
+	// WebSocket opcodes are a single byte (0–15 per RFC 6455); clamp before cast.
+	opcode := byte(msg.Type & 0x0F)
+	a.specManager.AddWebSocketFrame(dedupedPath, direction, opcode, msg.Content, 1)
+
+	fmt.Printf("[WS]   %-3s  %s (%s, %d bytes)\n", strings.ToUpper(direction), dedupedPath, wstap.OpcodeName(opcode), len(msg.Content))
+}
+
+func certRootPath() string {
+	if d := strings.TrimSpace(os.Getenv("SHADOWSCHEMA_CERT_DIR")); d != "" {
+		return d
+	}
+	return "certs"
+}
+
+func newProxyServer(specManager *spec.SpecManager, port string) (*mitmproxy.Proxy, error) {
+	opts := &mitmproxy.Options{
+		Addr:        port,
+		CaRootPath:  certRootPath(),
+		SslInsecure: true,
+	}
+
+	p, err := mitmproxy.NewProxy(opts)
+	if err != nil {
+		return nil, err
+	}
+
+	p.SetShouldInterceptRule(func(req *http.Request) bool {
+		host := req.URL.Host
+		if host == "" {
+			host = req.Host
+		}
+		if h, _, err := net.SplitHostPort(host); err == nil {
+			host = h
+		}
+
+		isTarget := specManager.IsTarget(host)
+		if !isTarget {
+			if req.Method == http.MethodConnect {
+				specManager.AddDiscoveredDomain(host)
+			}
+			return false
+		}
+		return true
 	})
 
-	condition := goproxy.ReqConditionFunc(func(req *http.Request, ctx *goproxy.ProxyCtx) bool {
-		return specManager.IsTarget(req.URL.Host) || specManager.IsTarget(req.Host)
+	p.AddAddon(&ShadowSchemaAddon{
+		specManager: specManager,
 	})
 
-	p.OnRequest(condition).DoFunc(
-		func(r *http.Request, ctx *goproxy.ProxyCtx) (*http.Request, *http.Response) {
-			r.Header.Del("Accept-Encoding")
+	return p, nil
+}
 
-			authHeaders := []string{"Authorization", "X-Api-Key", "X-Auth-Token", "Session-Token"}
-			for _, h := range authHeaders {
-				if val := r.Header.Get(h); val != "" {
-					specManager.SaveVaultCredential(h, val)
-				}
-			}
-
-			if strings.ToLower(r.Header.Get("Upgrade")) == "websocket" {
-				dedupedPath := router.DeduplicatePath(r.URL.Path)
-				specManager.AddWebSocket(r, dedupedPath)
-				fmt.Printf("[WS]   %-6s %s -> %s\n", r.Method, r.URL.Path, dedupedPath)
-				return r, nil
-			}
-
-			fmt.Printf("[REQ]  %-6s %s\n", r.Method, r.URL.Path)
-			return r, nil
-		})
-
-	p.OnResponse(condition).DoFunc(
-		func(resp *http.Response, ctx *goproxy.ProxyCtx) *http.Response {
-			if resp == nil || resp.Body == nil {
-				return resp
-			}
-
-			if wstap.IsUpgradeResponse(resp) && ctx.Req != nil {
-				dedupedPath := router.DeduplicatePath(ctx.Req.URL.Path)
-				if rw, ok := resp.Body.(io.ReadWriter); ok {
-					resp.Body = wstap.NewFrameTap(rw, func(direction string, opcode byte, payload []byte, info wstap.FrameInfo) {
-						specManager.AddWebSocketFrame(dedupedPath, direction, opcode, payload, info.Fragments)
-						fragNote := ""
-						if info.Fragments > 1 {
-							fragNote = fmt.Sprintf(", %d frags", info.Fragments)
-						}
-						fmt.Printf("[WS]   %-3s  %s (%s, %d bytes%s)\n", strings.ToUpper(direction), dedupedPath, wstap.OpcodeName(opcode), len(payload), fragNote)
-					})
-				}
-				return resp
-			}
-
-			bodyBytes, err := io.ReadAll(resp.Body)
-			if err == nil {
-				resp.Body = io.NopCloser(bytes.NewBuffer(bodyBytes))
-
-				dedupedPath := router.DeduplicatePath(ctx.Req.URL.Path)
-				fmt.Printf("[RESP] %-6d %s -> %s\n", resp.StatusCode, ctx.Req.URL.Path, dedupedPath)
-
-				if resp.StatusCode >= 200 && resp.StatusCode < 300 && len(bodyBytes) > 0 {
-					specManager.AddEndpoint(ctx.Req, dedupedPath, bodyBytes)
-				}
-			}
-			return resp
-		})
-
-	return p
+func resolveExportAddr() string {
+	if *exportPort != "" {
+		return *exportPort
+	}
+	if addr := strings.TrimSpace(os.Getenv("SHADOWSCHEMA_EXPORT_ADDR")); addr != "" {
+		return addr
+	}
+	return ":38081"
 }
 
 func main() {
 	flag.Parse()
 
+	exportAddr := resolveExportAddr()
+
 	if !isPortAvailable(*port) {
 		log.Fatalf("Proxy port %s is already in use or unavailable\n", *port)
 	}
-	if !isPortAvailable(*exportPort) {
-		log.Fatalf("Export port %s is already in use or unavailable\n", *exportPort)
+	if !isPortAvailable(exportAddr) {
+		log.Fatalf("Export address %s is already in use or unavailable\n", exportAddr)
 	}
 
 	// 1. Initialize CA
@@ -132,9 +241,12 @@ func main() {
 	specManager := spec.NewSpecManager(*targetDomain)
 
 	// Start export server in background
-	go specManager.StartExportServer(*exportPort)
+	go specManager.StartExportServer(exportAddr)
 
-	p := newProxyServer(specManager)
+	p, err := newProxyServer(specManager, *port)
+	if err != nil {
+		log.Fatalf("Failed to create proxy server: %v\n", err)
+	}
 
 	// Handle graceful shutdown
 	c := make(chan os.Signal, 1)
@@ -148,14 +260,10 @@ func main() {
 		} else {
 			fmt.Println("[INFO] Successfully exported openapi.json")
 		}
+		_ = p.Close()
 		os.Exit(0)
 	}()
 
 	fmt.Printf("Starting MITM API Mapper on %s (Default target: %s)\n", *port, *targetDomain)
-	srv := &http.Server{
-		Addr:              *port,
-		Handler:           p,
-		ReadHeaderTimeout: 10 * time.Second,
-	}
-	log.Fatal(srv.ListenAndServe())
+	log.Fatal(p.Start())
 }

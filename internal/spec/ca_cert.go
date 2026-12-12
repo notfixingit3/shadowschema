@@ -15,7 +15,7 @@ func certDir() string {
 
 func (s *SpecManager) mountCACertRoute(mux *http.ServeMux) {
 	mux.HandleFunc("/ca-cert", func(w http.ResponseWriter, r *http.Request) {
-		enableCORS(w)
+		enableCORS(w, r)
 		if r.Method == "OPTIONS" {
 			w.WriteHeader(http.StatusOK)
 			return
@@ -25,7 +25,7 @@ func (s *SpecManager) mountCACertRoute(mux *http.ServeMux) {
 			return
 		}
 
-		certPath := filepath.Join(certDir(), "ca.crt")
+		certPath := filepath.Join(certDir(), "mitmproxy-ca-cert.pem")
 		// #nosec G304 -- path is constrained to certDir()/ca.crt
 		data, err := os.ReadFile(certPath)
 		if err != nil {

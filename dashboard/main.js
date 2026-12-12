@@ -1,5 +1,20 @@
 import './style.css';
 import { registerSW } from 'virtual:pwa-register';
+import { escapeHtml, syntaxHighlight } from './modules/highlight.js';
+import { isGraphQLOperation, renderGraphQLPanel } from './modules/graphql.js';
+import {
+  displayMethodFor,
+  isWebSocketOperation,
+  renderWebSocketFrameLog,
+  renderWebSocketSchemas,
+  renderWebSocketStats,
+} from './modules/websocket.js';
+import {
+  resolveVaultHeaders,
+  fetchVault,
+  renderVaultRows,
+  vaultErrorRow,
+} from './modules/vault.js';
 
 registerSW({ immediate: true });
 
@@ -69,6 +84,48 @@ const vaultModal = document.getElementById('vault-modal');
 const vaultClose = document.getElementById('vault-close');
 const vaultList = document.getElementById('vault-list');
 
+// HAR import
+const importHarBtn = document.getElementById('import-har-btn');
+const importHarInput = document.getElementById('import-har-input');
+if (importHarBtn && importHarInput) {
+  importHarBtn.addEventListener('click', () => importHarInput.click());
+  importHarInput.addEventListener('change', async () => {
+    const file = importHarInput.files && importHarInput.files[0];
+    importHarInput.value = '';
+    if (!file) return;
+    const original = importHarBtn.textContent;
+    importHarBtn.textContent = 'Importing…';
+    importHarBtn.disabled = true;
+    try {
+      const text = await file.text();
+      const res = await fetch(`${API_URL}/import-har?only_matching_target=true`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: text,
+      });
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(errText || `HTTP ${res.status}`);
+      }
+      const result = await res.json();
+      importHarBtn.textContent = `✅ ${result.imported || 0}`;
+      await fetchSpec();
+      setTimeout(() => {
+        importHarBtn.textContent = original;
+        importHarBtn.disabled = false;
+      }, 2500);
+    } catch (err) {
+      console.error(err);
+      importHarBtn.textContent = '❌ Error';
+      alert('HAR import failed: ' + (err.message || err));
+      setTimeout(() => {
+        importHarBtn.textContent = original;
+        importHarBtn.disabled = false;
+      }, 2500);
+    }
+  });
+}
+
 // Discovered Domains
 const viewDomainsBtn = document.getElementById('view-domains-btn');
 const discoveredModal = document.getElementById('discovered-domains-modal');
@@ -88,20 +145,29 @@ const tabSchema = document.getElementById('tab-schema');
 const tabRaw = document.getElementById('tab-raw');
 
 
-// Tab logic
-tabSchema.addEventListener('click', () => {
-  tabSchema.classList.add('active');
-  tabRaw.classList.remove('active');
-  elResponse.classList.remove('hidden');
-  elRaw.classList.add('hidden');
-});
+const tabGraphql = document.getElementById('tab-graphql');
+const elGraphql = document.getElementById('endpoint-graphql');
 
-tabRaw.addEventListener('click', () => {
-  tabRaw.classList.add('active');
-  tabSchema.classList.remove('active');
-  elRaw.classList.remove('hidden');
-  elResponse.classList.add('hidden');
-});
+function activateDetailTab(which) {
+  const tabs = [tabSchema, tabRaw, tabGraphql].filter(Boolean);
+  const panes = [
+    { el: elResponse, key: 'schema' },
+    { el: elRaw, key: 'raw' },
+    { el: elGraphql, key: 'graphql' },
+  ];
+  tabs.forEach((t) => t.classList.toggle('active', t && t.id === `tab-${which === 'schema' ? 'schema' : which === 'raw' ? 'raw' : 'graphql'}`));
+  if (tabSchema) tabSchema.classList.toggle('active', which === 'schema');
+  if (tabRaw) tabRaw.classList.toggle('active', which === 'raw');
+  if (tabGraphql) tabGraphql.classList.toggle('active', which === 'graphql');
+  panes.forEach(({ el, key }) => {
+    if (!el) return;
+    el.classList.toggle('hidden', key !== which);
+  });
+}
+
+if (tabSchema) tabSchema.addEventListener('click', () => activateDetailTab('schema'));
+if (tabRaw) tabRaw.addEventListener('click', () => activateDetailTab('raw'));
+if (tabGraphql) tabGraphql.addEventListener('click', () => activateDetailTab('graphql'));
 
 // Search + method filter logic
 let methodFilter = 'all';
@@ -124,61 +190,15 @@ if (methodFilters) {
 
 // Vault logic
 if (vaultBtn && vaultModal && vaultClose && vaultList) {
-  vaultBtn.addEventListener('click', () => {
+  vaultBtn.addEventListener('click', async () => {
     vaultModal.classList.remove('hidden');
-    vaultList.innerHTML = '<tr><td colspan="4" style="text-align:center; padding: 1rem;">Loading...</td></tr>';
-    
-    fetch(`${API_URL}/vault`)
-      .then(res => res.json())
-      .then(creds => {
-        vaultList.innerHTML = '';
-        if (!creds || creds.length === 0) {
-          vaultList.innerHTML = '<tr><td colspan="4" style="text-align:center; padding: 1rem;">No credentials captured yet.</td></tr>';
-          return;
-        }
-        creds.forEach(c => {
-          const tr = document.createElement('tr');
-          tr.style.borderBottom = '1px solid rgba(255,255,255,0.05)';
-
-          const headerCell = document.createElement('td');
-          headerCell.style.padding = '0.75rem 0.5rem';
-          headerCell.style.fontFamily = 'var(--font-mono)';
-          headerCell.style.color = 'var(--accent-cyan)';
-          headerCell.textContent = c.header_name;
-
-          const valueCell = document.createElement('td');
-          valueCell.style.padding = '0.75rem 0.5rem';
-          valueCell.style.fontFamily = 'var(--font-mono)';
-          valueCell.style.wordBreak = 'break-all';
-          valueCell.textContent = c.token_value;
-
-          const seenCell = document.createElement('td');
-          seenCell.style.padding = '0.75rem 0.5rem';
-          seenCell.style.fontSize = '0.85rem';
-          seenCell.style.color = 'var(--text-muted)';
-          seenCell.textContent = new Date(c.first_seen).toLocaleString();
-
-          const actionCell = document.createElement('td');
-          actionCell.style.padding = '0.75rem 0.5rem';
-          const copyBtn = document.createElement('button');
-          copyBtn.className = 'glass-btn small';
-          copyBtn.textContent = 'Copy';
-          copyBtn.addEventListener('click', () => {
-            navigator.clipboard.writeText(c.token_value).then(() => {
-              const original = copyBtn.textContent;
-              copyBtn.textContent = '✓';
-              setTimeout(() => { copyBtn.textContent = original; }, 1500);
-            });
-          });
-          actionCell.appendChild(copyBtn);
-
-          tr.append(headerCell, valueCell, seenCell, actionCell);
-          vaultList.appendChild(tr);
-        });
-      })
-      .catch(err => {
-        vaultList.innerHTML = `<tr><td colspan="4" style="text-align:center; padding: 1rem; color: red;">Error: ${err}</td></tr>`;
-      });
+    vaultList.innerHTML = '<tr><td colspan="5" style="text-align:center; padding: 1rem;">Loading...</td></tr>';
+    try {
+      const creds = await fetchVault(API_URL, { includeValues: true });
+      renderVaultRows(vaultList, creds);
+    } catch (err) {
+      vaultErrorRow(vaultList, err);
+    }
   });
 
   vaultClose.addEventListener('click', () => {
@@ -193,15 +213,6 @@ let currentSessionId = null;
 let currentSessionName = null;
 
 const HTTP_METHODS = new Set(['get', 'post', 'put', 'delete', 'patch', 'head', 'options', 'trace', 'connect']);
-
-function isWebSocketOperation(method, operation) {
-  if (operation && operation['x-websocket'] === true) return true;
-  return method.toLowerCase() === 'trace';
-}
-
-function displayMethodFor(method, operation) {
-  return isWebSocketOperation(method, operation) ? 'WS' : method.toUpperCase();
-}
 
 function matchesMethodFilter(method, operation) {
   if (methodFilter === 'all') return true;
@@ -225,146 +236,6 @@ function downloadBlob(blob, filename) {
   anchor.download = filename;
   anchor.click();
   window.URL.revokeObjectURL(url);
-}
-
-function renderWebSocketStats(stats) {
-  if (!stats) {
-    return '<div class="ws-stats-empty">No frames intercepted yet.</div>';
-  }
-
-  const items = [
-    ['Total', stats.total || 0],
-    ['Data', stats.data || 0],
-    ['Control', stats.control || 0],
-    ['Inbound', stats.in || 0],
-    ['Outbound', stats.out || 0],
-    ['Fragmented', stats.fragmented || 0],
-  ];
-
-  return `
-    <div class="ws-stats-grid">
-      ${items.map(([label, value]) => `
-        <div class="ws-stat-item">
-          <span class="ws-stat-label">${label}</span>
-          <span class="ws-stat-value">${value}</span>
-        </div>
-      `).join('')}
-    </div>
-  `;
-}
-
-function formatWebSocketPayload(payload) {
-  if (payload == null) return '<span class="ws-payload-empty">(empty)</span>';
-  if (typeof payload === 'string') return `<code>${payload}</code>`;
-  if (payload.close_code !== undefined) {
-    const reason = payload.close_reason ? ` — ${payload.close_reason}` : '';
-    return `<code>close ${payload.close_code}${reason}</code>`;
-  }
-  if (payload.encoding === 'base64') {
-    return `<code>[binary ${payload.size || 0} bytes]</code>`;
-  }
-  return `<code>${JSON.stringify(payload)}</code>`;
-}
-
-function renderWebSocketSchemas(operation) {
-  const inbound = operation['x-websocket-message-schema-in'];
-  const outbound = operation['x-websocket-message-schema-out'];
-  const legacy = operation['x-websocket-message-schema'];
-
-  const blocks = [];
-
-  if (outbound) {
-    blocks.push(`
-      <div style="margin-top: 1.25rem;">
-        <div style="color: #60a5fa; font-size: 0.85rem; margin-bottom: 0.5rem;">Outbound Messages (client → server)</div>
-        ${syntaxHighlight(outbound)}
-      </div>
-    `);
-  }
-
-  if (inbound) {
-    blocks.push(`
-      <div style="margin-top: 1.25rem;">
-        <div style="color: #34d399; font-size: 0.85rem; margin-bottom: 0.5rem;">Inbound Messages (server → client)</div>
-        ${syntaxHighlight(inbound)}
-      </div>
-    `);
-  }
-
-  if (blocks.length === 0 && legacy) {
-    blocks.push(`
-      <div style="margin-top: 1.25rem;">
-        <div style="color: #38bdf8; font-size: 0.85rem; margin-bottom: 0.5rem;">Inferred Message Schema</div>
-        ${syntaxHighlight(legacy)}
-      </div>
-    `);
-  }
-
-  if (blocks.length === 0) {
-    return `<div style="color: #64748b; margin-top: 1rem; font-size: 0.9rem;">Directional message schemas will appear here as client and server frames are intercepted.</div>`;
-  }
-
-  return blocks.join('');
-}
-
-function vaultHeadersFromSpec(spec) {
-  const headers = {};
-  const vault = spec?.['x-shadowschema-vault'];
-  if (!Array.isArray(vault)) return headers;
-
-  vault.forEach(c => {
-    if (c.header_name && c.token_value) {
-      headers[c.header_name] = c.token_value;
-    }
-  });
-  return headers;
-}
-
-async function resolveVaultHeaders(spec) {
-  let headers = vaultHeadersFromSpec(spec);
-  if (Object.keys(headers).length > 0) {
-    return headers;
-  }
-
-  try {
-    const res = await fetch(`${API_URL}/vault`);
-    if (!res.ok) return headers;
-    const creds = await res.json();
-    creds.forEach(c => {
-      if (c.header_name && c.token_value) {
-        headers[c.header_name] = c.token_value;
-      }
-    });
-  } catch (err) {
-    console.error('Failed to fetch vault credentials', err);
-  }
-  return headers;
-}
-
-function renderWebSocketFrameLog(frames) {
-  if (!frames || frames.length === 0) {
-    return '<div class="ws-frame-empty">Waiting for intercepted WebSocket frames...</div>';
-  }
-
-  const rows = [...frames].reverse().map(frame => {
-    const direction = frame.direction === 'in' ? 'IN' : 'OUT';
-    const directionClass = frame.direction === 'in' ? 'ws-dir-in' : 'ws-dir-out';
-    const frag = frame.fragmented ? `<span class="ws-frag-badge">${frame.fragments} frags</span>` : '';
-    const time = frame.captured_at ? new Date(frame.captured_at).toLocaleTimeString() : '';
-    return `
-      <div class="ws-frame-row">
-        <div class="ws-frame-meta">
-          <span class="ws-dir-badge ${directionClass}">${direction}</span>
-          <span class="ws-opcode-badge">${(frame.opcode_name || 'unknown').toUpperCase()}</span>
-          ${frag}
-          <span class="ws-frame-time">${time}</span>
-        </div>
-        <div class="ws-frame-payload">${formatWebSocketPayload(frame.payload)}</div>
-      </div>
-    `;
-  }).join('');
-
-  return `<div class="ws-frame-log">${rows}</div>`;
 }
 
 async function fetchSessions() {
@@ -488,10 +359,13 @@ function renderSidebar() {
 
     const displayMethod = displayMethodFor(method, operation);
 
-    li.innerHTML = `
-      <span class="method-badge badge-${displayMethod}">${displayMethod}</span>
-      <span class="endpoint-path-label">${path}</span>
-    `;
+    const methodSpan = document.createElement('span');
+    methodSpan.className = `method-badge badge-${displayMethod}`;
+    methodSpan.textContent = displayMethod;
+    const pathSpan = document.createElement('span');
+    pathSpan.className = 'endpoint-path-label';
+    pathSpan.textContent = path;
+    li.append(methodSpan, pathSpan);
 
     li.onclick = () => {
       selectedPath = path;
@@ -504,30 +378,6 @@ function renderSidebar() {
     endpointList.appendChild(li);
   });
   statEndpoints.textContent = count;
-}
-
-function syntaxHighlight(json) {
-  if (typeof json != 'string') {
-    json = JSON.stringify(json, undefined, 2);
-  }
-  json = json.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  return json.replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g, function (match) {
-    let color = '#a5b4fc'; // default
-    if (/^"/.test(match)) {
-      if (/:$/.test(match)) {
-        color = '#38bdf8'; // keys
-      } else {
-        color = '#a78bfa'; // strings
-      }
-    } else if (/true|false/.test(match)) {
-      color = '#34d399'; // booleans
-    } else if (/null/.test(match)) {
-      color = '#f87171'; // null
-    } else {
-      color = '#fbbf24'; // numbers
-    }
-    return '<span style="color:' + color + '">' + match + '</span>';
-  });
 }
 
 function resetDetailScroll() {
@@ -558,16 +408,28 @@ function renderDetails(path, method) {
       const row = document.createElement('div');
       row.className = 'param-row';
       const schemaType = p.schema && p.schema.type ? p.schema.type : 'string';
-      
-      row.innerHTML = `
-        <div class="param-name">${p.name}</div>
-        <div class="param-in">${p.in}</div>
-        <div class="param-type">${schemaType}</div>
-      `;
+
+      const nameEl = document.createElement('div');
+      nameEl.className = 'param-name';
+      nameEl.textContent = p.name || '';
+      const inEl = document.createElement('div');
+      inEl.className = 'param-in';
+      inEl.textContent = p.in || '';
+      const typeEl = document.createElement('div');
+      typeEl.className = 'param-type';
+      typeEl.textContent = schemaType;
+      row.append(nameEl, inEl, typeEl);
       elParams.appendChild(row);
     });
   } else {
-    elParams.innerHTML = `<div style="color: var(--text-muted); font-size: 0.9rem; padding: 1rem;">${isWS ? 'No upgrade query params or Sec-WebSocket headers captured yet.' : 'No parameters detected.'}</div>`;
+    const empty = document.createElement('div');
+    empty.style.color = 'var(--text-muted)';
+    empty.style.fontSize = '0.9rem';
+    empty.style.padding = '1rem';
+    empty.textContent = isWS
+      ? 'No upgrade query params or Sec-WebSocket headers captured yet.'
+      : 'No parameters detected.';
+    elParams.appendChild(empty);
   }
 
   if (isWS) {
@@ -592,22 +454,47 @@ function renderDetails(path, method) {
     `;
 
     elRaw.innerHTML = renderWebSocketFrameLog(operation['x-websocket-frames']);
+    if (tabGraphql) tabGraphql.classList.add('hidden');
+    if (elGraphql) elGraphql.innerHTML = '';
+    activateDetailTab('schema');
     return;
   }
 
   if (tabSchema) tabSchema.textContent = 'JSON Schema';
   if (tabRaw) tabRaw.textContent = 'Last Raw Payload';
-  
-  const response = operation.responses && operation.responses['200'];
+
+  const isGQL = isGraphQLOperation(operation);
+  if (tabGraphql) {
+    tabGraphql.classList.toggle('hidden', !isGQL);
+    tabGraphql.textContent = isGQL ? 'GraphQL' : 'GraphQL';
+  }
+  if (elGraphql) {
+    elGraphql.innerHTML = isGQL ? renderGraphQLPanel(operation) : '';
+  }
+  // Prefer schema tab; if GraphQL-only view was active and no longer GQL, reset.
+  if (!isGQL && tabGraphql && tabGraphql.classList.contains('active')) {
+    activateDetailTab('schema');
+  }
+
+  const statusKeys = operation.responses ? Object.keys(operation.responses).sort() : [];
+  const preferredStatus = statusKeys.includes('200') ? '200' : statusKeys[0];
+  const response = preferredStatus && operation.responses[preferredStatus];
   if (response && response.content && response.content['application/json']) {
     const schema = response.content['application/json'].schema;
-    elResponse.innerHTML = syntaxHighlight(schema);
+    elResponse.innerHTML = (statusKeys.length > 1
+      ? `<div style="color: #38bdf8; font-size: 0.8rem; margin-bottom: 0.5rem;">Statuses: ${statusKeys.map(escapeHtml).join(', ')} (showing ${escapeHtml(preferredStatus)})</div>`
+      : '') + syntaxHighlight(schema);
   } else {
     elResponse.innerHTML = '<span style="color: #64748b;">// No JSON response payload intercepted yet.</span>';
   }
 
   if (operation['x-last-payload']) {
-    elRaw.innerHTML = syntaxHighlight(operation['x-last-payload']);
+    let raw = syntaxHighlight(operation['x-last-payload']);
+    if (operation['x-last-request-body']) {
+      raw = `<div style="color: #38bdf8; font-size: 0.8rem; margin-bottom: 0.35rem;">Request body</div>${syntaxHighlight(operation['x-last-request-body'])}
+             <div style="color: #38bdf8; font-size: 0.8rem; margin: 1rem 0 0.35rem;">Response body</div>${raw}`;
+    }
+    elRaw.innerHTML = raw;
   } else {
     elRaw.innerHTML = '<span style="color: #64748b;">// No raw payload captured.</span>';
   }
@@ -689,7 +576,10 @@ if (copyPythonBtn) {
     }
 
     const url = baseUrl + selectedPath;
-    const vaultHeaders = await resolveVaultHeaders(currentSpec);
+    const preferredHost = (currentSpec.servers && currentSpec.servers[0] && currentSpec.servers[0].url)
+      ? currentSpec.servers[0].url.replace(/^https?:\/\//, '').split('/')[0]
+      : undefined;
+    const vaultHeaders = await resolveVaultHeaders(API_URL, currentSpec, preferredHost);
     const headers = {
       "User-Agent": "ShadowSchema-Replay/1.0",
       ...vaultHeaders,
@@ -698,9 +588,12 @@ if (copyPythonBtn) {
     let pythonScript = `import requests\nimport json\n\nurl = "${url}"\n\nheaders = ${JSON.stringify(headers, null, 4)}\n\n`;
 
     let payloadKwarg = "";
-    if (['POST', 'PUT', 'PATCH'].includes(selectedMethod) && operation['x-last-payload']) {
-      pythonScript += `payload = ${JSON.stringify(operation['x-last-payload'], null, 4)}\n\n`;
+    // Prefer captured request body — never use response x-last-payload as request body.
+    if (['POST', 'PUT', 'PATCH'].includes(selectedMethod) && operation['x-last-request-body']) {
+      pythonScript += `payload = ${JSON.stringify(operation['x-last-request-body'], null, 4)}\n\n`;
       payloadKwarg = ", json=payload";
+    } else if (['POST', 'PUT', 'PATCH'].includes(selectedMethod)) {
+      pythonScript += `# No request body captured for this operation yet\n\n`;
     }
 
     const vaultNote = Object.keys(vaultHeaders).length > 0
@@ -842,33 +735,55 @@ async function renderAdminList() {
 }
 
 // Discovered Domains Modal Logic
-viewDomainsBtn.addEventListener('click', async () => {
-  discoveredModal.classList.remove('hidden');
-  await renderDiscoveredList();
-});
-
-ddClose.addEventListener('click', () => {
-  discoveredModal.classList.add('hidden');
-});
+function showDiscoveredPlaceholder(message) {
+  discoveredList.innerHTML = '';
+  const li = document.createElement('li');
+  li.className = 'endpoint-item';
+  li.style.justifyContent = 'center';
+  li.style.color = 'var(--text-muted)';
+  li.style.padding = '1rem';
+  li.textContent = message;
+  discoveredList.appendChild(li);
+}
 
 async function renderDiscoveredList() {
-  discoveredList.innerHTML = '';
+  if (!discoveredList) return;
+
+  showDiscoveredPlaceholder('Loading shadow domains...');
   try {
     const res = await fetch(`${API_URL}/discovered`);
+    if (!res.ok) {
+      showDiscoveredPlaceholder('Failed to load shadow domains.');
+      return;
+    }
+
     const domains = await res.json();
-    
-    statDomains.textContent = domains.length;
+    if (!Array.isArray(domains)) {
+      showDiscoveredPlaceholder('Unexpected response from server.');
+      return;
+    }
+
+    if (statDomains) statDomains.textContent = domains.length;
+    discoveredList.innerHTML = '';
+
+    if (domains.length === 0) {
+      showDiscoveredPlaceholder('No out-of-scope domains detected yet. Route traffic through the proxy to discover shadow domains.');
+      return;
+    }
 
     domains.forEach(d => {
       const li = document.createElement('li');
       li.className = 'endpoint-item';
       li.style.justifyContent = 'space-between';
-      li.innerHTML = `
-        <span style="font-family: var(--font-mono); color: var(--text-main);">${d}</span>
-        <button class="glass-btn small primary">+ Add to Scope</button>
-      `;
-      
-      const addBtn = li.querySelector('button');
+
+      const hostSpan = document.createElement('span');
+      hostSpan.style.fontFamily = 'var(--font-mono)';
+      hostSpan.style.color = 'var(--text-main)';
+      hostSpan.textContent = d;
+
+      const addBtn = document.createElement('button');
+      addBtn.className = 'glass-btn small primary';
+      addBtn.textContent = '+ Add to Scope';
       addBtn.onclick = async () => {
         addBtn.textContent = '...';
         await fetch(`${API_URL}/sessions/add-target`, {
@@ -879,19 +794,35 @@ async function renderDiscoveredList() {
         await fetchSpec();
         await renderDiscoveredList();
       };
-      
+
+      li.append(hostSpan, addBtn);
       discoveredList.appendChild(li);
     });
   } catch(err) {
     console.error(err);
+    showDiscoveredPlaceholder('Failed to load shadow domains.');
   }
+}
+
+if (viewDomainsBtn && discoveredModal && ddClose && discoveredList) {
+  viewDomainsBtn.addEventListener('click', async () => {
+    discoveredModal.classList.remove('hidden');
+    await renderDiscoveredList();
+  });
+
+  ddClose.addEventListener('click', () => {
+    discoveredModal.classList.add('hidden');
+  });
 }
 
 async function fetchDiscovered() {
   try {
     const res = await fetch(`${API_URL}/discovered`);
+    if (!res.ok) return;
     const domains = await res.json();
-    statDomains.textContent = domains.length;
+    if (Array.isArray(domains) && statDomains) {
+      statDomains.textContent = domains.length;
+    }
   } catch(err){}
 }
 

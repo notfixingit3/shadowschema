@@ -11,7 +11,17 @@ func (s *SpecManager) loadAndMigrateSpec(sessionID int, specJSON string) (*opena
 	if err != nil {
 		return nil, false
 	}
-	if migrateLegacyWebSocketSpecs(doc) {
+	modified := migrateLegacyWebSocketSpecs(doc)
+	// Backfill servers for older sessions that predate OpenAPI servers support.
+	if doc != nil && len(doc.Servers) == 0 {
+		var target string
+		_ = s.dbQueryRow(`SELECT target FROM sessions WHERE id = ?`, sessionID).Scan(&target)
+		if target != "" {
+			ensureServers(doc, target)
+			modified = true
+		}
+	}
+	if modified {
 		if data, err := json.Marshal(doc); err == nil {
 			_, _ = s.dbExec(`UPDATE sessions SET spec_json = ? WHERE id = ?`, string(data), sessionID)
 		}
@@ -99,18 +109,19 @@ func specForSDK(doc *openapi3.T) (*openapi3.T, int, error) {
 		return nil, 0, nil
 	}
 
-	data, err := json.Marshal(doc)
+	filtered, err := cloneDocJSON(doc)
 	if err != nil {
 		return nil, 0, err
 	}
-
-	var filtered openapi3.T
-	if err := json.Unmarshal(data, &filtered); err != nil {
-		return nil, 0, err
+	if filtered == nil {
+		return nil, 0, nil
 	}
 
+	// Never feed live samples / vault payloads into OpenAPI Generator.
+	sanitizeDocForExport(filtered)
+
 	if filtered.Paths == nil {
-		return &filtered, 0, nil
+		return filtered, 0, nil
 	}
 
 	excluded := 0
@@ -135,5 +146,5 @@ func specForSDK(doc *openapi3.T) (*openapi3.T, int, error) {
 		}
 	}
 
-	return &filtered, excluded, nil
+	return filtered, excluded, nil
 }
