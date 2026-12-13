@@ -657,3 +657,15 @@ Include a **combined workflow** snippet in `agent-setup.md`:
 - Keep “inferred not authoritative” language on any new schema tools.
 - Never put live tokens in default export artifacts or commit-friendly outputs.
 - HAR + live MITM should remain feature-parity for capture fields (request body, status, GraphQL, vault).
+
+
+---
+
+## Revisit later (Dec 12, 2026)
+
+Held back intentionally during the Dec 12, 2026 security/Dependabot pass (do not apply without dedicated testing and Docker build verification; note no local Docker daemon was available during this pass):
+
+- [ ] **Dependabot PR #1 — `Dockerfile` `golang:1.27-bookworm` base image** — Held because the project deliberately stays on Go `1.26.x` (`go 1.26.5` in `go.mod`, `golang:1.26-bookworm` in `Dockerfile`); revisit when migrating the repository to Go 1.27 and able to run Docker image builds.
+- [ ] **Dependabot PR #2 — `Dockerfile.dashboard` `node:25-alpine` base image** — Held because Node 25 is a major non-LTS runtime jump from `node:20-alpine` and requires full Docker build and runtime verification.
+- [ ] **`dashboard/` `workbox-build` → `glob` (`<=14.0.5`) & `minimatch` (`7.0.0 - 11.0.7`) (4 moderate advisories)** — Held because `npm audit fix --force` would downgrade `vite-plugin-pwa` from `2.0.0` to `1.1.0` (breaking change); revisit once `workbox-build` / `vite-plugin-pwa` adopts patched `glob`/`minimatch` releases.
+- [ ] **`mcp/` `zod` v3 → v4 (`4.6.7`, GHSA-mrhx-c7xc-m3w5)** — Held because upgrading `zod` from `^3.25.76` to `4.x` is a major framework jump affecting MCP tool input schemas; revisit when full MCP integration testing against a live proxy is verified.

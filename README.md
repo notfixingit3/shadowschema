@@ -526,16 +526,20 @@ ShadowSchema ships with unit and integration tests across the proxy engine, expo
 # Full suite (uses in-memory SQLite via pure-Go driver)
 go test ./...
 
-# Static analysis (enforced in CI)
+# Static analysis & vulnerability checks (enforced in CI)
 go vet ./...
 gosec ./...
+govulncheck ./...
+
+# Dashboard audit & production build (enforced in CI)
+(cd dashboard && npm ci && npm audit --audit-level=high && npm run build)
 ```
 
 Coverage is strongest in `internal/router` (100%), `internal/spec` (~73%), and `main` proxy integration tests. SDK generation tests skip automatically when `npx` is unavailable.
 
 ## 🤝 Contributing
 
-We welcome pull requests! See `CONTRIBUTING.md` for our guidelines, and `THIRDPARTY.md` for information on our open-source dependencies. Please ensure you run `go vet ./...` and `gosec ./...` before submitting your changes.
+We welcome pull requests! See `CONTRIBUTING.md` for our guidelines, and `THIRDPARTY.md` for information on our open-source dependencies. Please ensure you run `go vet ./...`, `gosec ./...`, `govulncheck ./...`, and `cd dashboard && npm audit --audit-level=high && npm run build` before submitting your changes.
 
 ## ⚖️ Legal Disclaimer
 

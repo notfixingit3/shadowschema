@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Security
+- **Go module vulnerability fixes:** Updated `github.com/getkin/kin-openapi` (`0.140.0` → `0.154.0`), `golang.org/x/net` (`0.55.0` → `0.65.0`), `github.com/andybalholm/brotli` (`1.2.1` → `1.3.0`), and `github.com/klauspost/compress` (`1.18.6` → `1.20.5`), along with transitive updates (`github.com/santhosh-tekuri/jsonschema/v6` `6.0.2` → `6.0.3`, `golang.org/x/sync` `0.24.0` → `0.25.0`, `golang.org/x/sys` `0.49.0` → `0.51.0`, `golang.org/x/text` `0.41.0` → `0.45.0`), resolving all 11 called `govulncheck` vulnerabilities while keeping `go.mod` on `go 1.26.5` and `Dockerfile` on `golang:1.26-bookworm`.
+- **Dashboard npm audit fixes:** Ran `npm audit fix` in `dashboard/` (updating locked `baseline-browser-mapping`, `brace-expansion`, `browserslist`, `cross-spawn`, `fast-uri`, `serialize-javascript`, `terser`, and supporting data packages), reducing vulnerabilities from 11 (1 critical, 3 high, 6 moderate, 1 low) to 4 upstream moderate advisories (`workbox-build` → `glob`/`minimatch`).
+- **MCP npm audit fixes:** Ran `npm audit fix` in `mcp/` (updating locked `@modelcontextprotocol/sdk` `1.29.0` → `1.32.2`, `@hono/node-server`, `body-parser`, `cross-spawn`, `fast-uri`, `hono`, `ip-address`, `proxy-addr`, and `qs`), reducing vulnerabilities from 10 (2 critical, 5 high, 3 moderate) to 1 (`zod` v4 major held back).
+- **CI vulnerability scanning:** Added `govulncheck ./...` (with `actions/setup-go` on `go-version: 'stable'` + `check-latest: true` so stdlib checks stay current) and a `dashboard` CI job (`npm ci`, `npm audit --audit-level=high`, `npm run build`) to `.github/workflows/ci.yml`.
+
 ### Changed
 - **Go toolchain alignment:** Aligned `go.mod` (`1.26.5`), `Dockerfile` (`golang:1.26-bookworm`), `README.md`, and `CONTRIBUTING.md` on Go 1.26.5+ (matching the `1.1.3-beta.8` baseline without moving to Go 1.27).
 - **Dependencies:** Updated `github.com/jackc/pgx/v5` (`5.10.0` → `5.13.0`), `modernc.org/sqlite` (`1.52.0` → `1.64.0`), dashboard `vite` (`8.0.16` → `8.4.2`) and `vite-plugin-pwa` (`1.3.0` → `2.0.0`), and script dependencies `playwright` (`1.61.0` → `^1.65.2`, locked `1.66.0`) and `ws` (`8.21.0` → `^8.23.1`, locked `8.23.2`).
