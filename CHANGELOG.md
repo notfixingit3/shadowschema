@@ -16,6 +16,7 @@ All notable changes to this project will be documented in this file.
 - **Docker & CI:** Updated `nginx` (`1.27-alpine` → `1.29-alpine`) in `Dockerfile.dashboard` and `docker-compose.yml`, and bumped GitHub Actions (`actions/setup-go` v5 → v7, `actions/upload-artifact` v4 → v7, `actions/download-artifact` v4 → v8, `docker/metadata-action` v5 → v6, `docker/setup-buildx-action` v3 → v4).
 
 ### Fixed
+- **go-mitmproxy 1.9.6 compatibility:** Renamed `f.WebScoket` to `f.WebSocket` in `main.go` (`WebSocketMessage` hook) to match the upstream `Flow.WebSocket` field rename introduced in `github.com/lqqyt2423/go-mitmproxy` v1.9.3+ (updating to `v1.9.6`).
 - **SDK generation hygiene:** Run `openapi-generator-cli` with `cmd.Dir = tmpDir` in `internal/spec/sdk.go` so `openapitools.json` is not left in the working tree.
 - **Formatting:** Formatted all Go source and test files with `gofmt`.
 

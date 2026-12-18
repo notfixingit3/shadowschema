@@ -147,10 +147,10 @@ func (a *ShadowSchemaAddon) WebSocketStart(f *mitmproxy.Flow) {
 
 // WebSocketMessage hook
 func (a *ShadowSchemaAddon) WebSocketMessage(f *mitmproxy.Flow) {
-	if f.WebScoket == nil || len(f.WebScoket.Messages) == 0 {
+	if f.WebSocket == nil || len(f.WebSocket.Messages) == 0 {
 		return
 	}
-	msg := f.WebScoket.Messages[len(f.WebScoket.Messages)-1]
+	msg := f.WebSocket.Messages[len(f.WebSocket.Messages)-1]
 
 	dedupedPath := router.DeduplicatePath(f.Request.URL.Path)
 	direction := "out"
