@@ -304,7 +304,7 @@ docker cp shadowschema-proxy:/app/certs/ca.crt ./ca.crt
 
 ## 🛠️ Development from Source
 
-**Contributors** need Go 1.26.5+ and Node.js 20+ (see `CONTRIBUTING.md`). Local `go run` uses SQLite; Docker uses PostgreSQL.
+**Contributors** need Go 1.26.12+ and Node.js 20+ (see `CONTRIBUTING.md`). Local `go run` uses SQLite; Docker uses PostgreSQL.
 
 ```bash
 # MITM engine (SQLite at ./shadowschema.db when DATABASE_URL is unset)
@@ -537,7 +537,7 @@ govulncheck ./...
 (cd dashboard && npm ci && npm audit --audit-level=high && npm run build)
 ```
 
-Coverage is strongest in `internal/router` (100%), `internal/spec` (~73%), and `main` proxy integration tests. SDK generation tests skip automatically when `npx` is unavailable.
+Coverage is strongest in `internal/router` (100%), `internal/spec` (~73%), and `main` proxy integration tests. SDK generation tests skip automatically when neither `openapi-generator-cli` nor `npx` is available.
 
 ## 🤝 Contributing
 

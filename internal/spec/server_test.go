@@ -486,8 +486,10 @@ func TestExportAPITokenAuth(t *testing.T) {
 }
 
 func TestGenerateSDKEndpointReturnsZip(t *testing.T) {
-	if _, err := exec.LookPath("npx"); err != nil {
-		t.Skip("npx not available, skipping SDK generation test")
+	_, genErr := exec.LookPath("openapi-generator-cli")
+	_, npxErr := exec.LookPath("npx")
+	if genErr != nil && npxErr != nil {
+		t.Skip("openapi-generator-cli and npx not available, skipping SDK generation test")
 	}
 
 	sm := newTestSpecManager(t, "example.com")

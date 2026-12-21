@@ -1,6 +1,6 @@
 module shadowschema
 
-go 1.26.5
+go 1.26.12
 
 require (
 	github.com/getkin/kin-openapi v0.154.0
