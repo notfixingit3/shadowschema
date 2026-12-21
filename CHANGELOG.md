@@ -9,6 +9,7 @@ All notable changes to this project will be documented in this file.
 - **Dashboard npm audit fixes:** Ran `npm audit fix` in `dashboard/` (updating locked `baseline-browser-mapping`, `brace-expansion`, `browserslist`, `cross-spawn`, `fast-uri`, `serialize-javascript`, `terser`, and supporting data packages), reducing vulnerabilities from 11 (1 critical, 3 high, 6 moderate, 1 low) to 4 upstream moderate advisories (`workbox-build` → `glob`/`minimatch`).
 - **MCP npm audit fixes:** Ran `npm audit fix` in `mcp/` (updating locked `@modelcontextprotocol/sdk` `1.29.0` → `1.32.2`, `@hono/node-server`, `body-parser`, `cross-spawn`, `fast-uri`, `hono`, `ip-address`, `proxy-addr`, and `qs`), reducing vulnerabilities from 10 (2 critical, 5 high, 3 moderate) to 1 (`zod` v4 major held back).
 - **CI vulnerability scanning:** Added `govulncheck ./...` (with `actions/setup-go` on `go-version: 'stable'` + `check-latest: true` so stdlib checks stay current) and a `dashboard` CI job (`npm ci`, `npm audit --audit-level=high`, `npm run build`) to `.github/workflows/ci.yml`.
+- **CVE scanning workflow:** Added `.github/workflows/security.yml` (pinned Trivy filesystem and image scans for the server, dashboard, and MCP images, plus `govulncheck`) running on PRs and pushes to `main` and weekly on Mondays.
 
 ### Changed
 - **Go toolchain alignment:** Aligned `go.mod` (`1.26.5`), `Dockerfile` (`golang:1.26-bookworm`), `README.md`, and `CONTRIBUTING.md` on Go 1.26.5+ (matching the `1.1.3-beta.8` baseline without moving to Go 1.27).

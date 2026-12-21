@@ -330,6 +330,8 @@ docker build -f Dockerfile.dashboard -t shadowschema-dashboard:local .
 SHADOWSCHEMA_IMAGE=shadowschema:local SHADOWSCHEMA_DASHBOARD_IMAGE=shadowschema-dashboard:local docker compose up -d
 ```
 
+**CVE scanning:** `.github/workflows/security.yml` runs Trivy (filesystem + server, dashboard, and MCP images) and `govulncheck` on PRs and pushes to `main`, and weekly on Mondays.
+
 ---
 
 ## 🎮 Usage Examples
