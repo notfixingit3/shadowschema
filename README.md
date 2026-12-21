@@ -304,7 +304,7 @@ docker cp shadowschema-proxy:/app/certs/ca.crt ./ca.crt
 
 ## 🛠️ Development from Source
 
-**Contributors** need Go 1.26.5+ and Node.js 20+ (see `CONTRIBUTING.md`). Local `go run` uses SQLite; Docker uses PostgreSQL.
+**Contributors** need Go 1.26.12+ and Node.js 20+ (see `CONTRIBUTING.md`). Local `go run` uses SQLite; Docker uses PostgreSQL.
 
 ```bash
 # MITM engine (SQLite at ./shadowschema.db when DATABASE_URL is unset)
@@ -329,6 +329,8 @@ docker build -t shadowschema:local .
 docker build -f Dockerfile.dashboard -t shadowschema-dashboard:local .
 SHADOWSCHEMA_IMAGE=shadowschema:local SHADOWSCHEMA_DASHBOARD_IMAGE=shadowschema-dashboard:local docker compose up -d
 ```
+
+**CVE scanning:** `.github/workflows/security.yml` runs Trivy (filesystem + server, dashboard, and MCP images) and `govulncheck` on PRs and pushes to `main`, and weekly on Mondays.
 
 ---
 
@@ -535,7 +537,7 @@ govulncheck ./...
 (cd dashboard && npm ci && npm audit --audit-level=high && npm run build)
 ```
 
-Coverage is strongest in `internal/router` (100%), `internal/spec` (~73%), and `main` proxy integration tests. SDK generation tests skip automatically when `npx` is unavailable.
+Coverage is strongest in `internal/router` (100%), `internal/spec` (~73%), and `main` proxy integration tests. SDK generation tests skip automatically when neither `openapi-generator-cli` nor `npx` is available.
 
 ## 🤝 Contributing
 

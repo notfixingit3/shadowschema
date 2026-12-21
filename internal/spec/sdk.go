@@ -47,8 +47,15 @@ func generateSDKZip(specData []byte, language string) ([]byte, error) {
 	}
 
 	outDir := filepath.Join(tmpDir, "out")
+	// Prefer a preinstalled openapi-generator-cli (the server image ships without npm/npx);
+	// fall back to npx for local development.
+	name, args := "openapi-generator-cli", []string{}
+	if _, lookErr := exec.LookPath(name); lookErr != nil {
+		name, args = "npx", []string{"-y", "@openapitools/openapi-generator-cli@2.13.5"}
+	}
+	args = append(args, "generate", "-i", specFile, "-g", language, "-o", outDir)
 	// #nosec G204 -- generator language is allowlist-validated and paths are temp-dir scoped
-	cmd := exec.Command("npx", "-y", "@openapitools/openapi-generator-cli@2.13.5", "generate", "-i", specFile, "-g", language, "-o", outDir)
+	cmd := exec.Command(name, args...)
 	cmd.Dir = tmpDir
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return nil, fmt.Errorf("sdk generation failed: %w: %s", err, string(out))
