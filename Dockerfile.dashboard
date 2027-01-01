@@ -10,7 +10,7 @@ RUN npm ci
 COPY dashboard/ ./
 RUN npm run build
 
-FROM nginx:1.29-alpine
+FROM nginx:1.31-alpine
 
 # Pull in patched Alpine packages released after the base image was built.
 RUN apk upgrade --no-cache
